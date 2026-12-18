@@ -157,7 +157,8 @@
                 }
               ]);
             } catch (msgErr) {
-              console.log('訊息發送失敗（可能未授權）:', msgErr);
+              showStatus('⚠️ 試算表已寫入，但傳送訊息失敗：\n' + (msgErr.message || msgErr), 'error');
+              return; // 暫時不自動關閉視窗，讓你看清楚錯誤訊息
             }
           }
 
