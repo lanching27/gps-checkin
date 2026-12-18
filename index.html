@@ -132,37 +132,38 @@
       };
 
       try {
-        // 使用 text/plain 避開瀏覽器 CORS 預檢限制
         const response = await fetch(GAS_API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
         const res = await response.json();
-        if (res.success) {
-          showStatus(res.message, 'success');
 
-          // 由打卡人自己丟出一則訊息到聊天室（不扣官方帳號額度）
-          if (liff.isInClient()) {
-            try {
-              const mapUrl = `https://www.google.com/maps?q=${payload.latitude},${payload.longitude}`;
-              await liff.sendMessages([
-                {
-                  type: 'text',
-                  text:
-                    `✅ ${action}打卡完成\n` +
-                    `時間：${new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}\n` +
-                    `誤差：約 ${Math.round(payload.accuracy)} 公尺\n` +
-                    `地點：${mapUrl}`
-                }
-              ]);
-            } catch (msgErr) {
-              showStatus('⚠️ 試算表已寫入，但傳送訊息失敗：\n' + (msgErr.message || msgErr), 'error');
-              return; // 暫時不自動關閉視窗，讓你看清楚錯誤訊息
-            }
+        if (res.success) {
+          showStatus(res.message + '\n\n⏳ 正在嘗試發送 LINE 訊息...', 'success');
+
+          try {
+            const mapUrl = `https://www.google.com/maps?q=${payload.latitude},${payload.longitude}`;
+            await liff.sendMessages([
+              {
+                type: 'text',
+                text:
+                  `✅ ${action}打卡完成\n` +
+                  `時間：${new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}\n` +
+                  `誤差：約 ${Math.round(payload.accuracy)} 公尺\n` +
+                  `地點：${mapUrl}`
+              }
+            ]);
+            showStatus(res.message + '\n\n✅ LINE 訊息已成功送出！（請手動點右上角 X 關閉）', 'success');
+          } catch (msgErr) {
+            showStatus(
+              '⚠️ 試算表已寫入，但傳送訊息失敗：\n' +
+              (msgErr.code ? `[${msgErr.code}] ` : '') +
+              (msgErr.message || msgErr),
+              'error'
+            );
           }
 
-          setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 1500);
         } else {
           showStatus(res.message, 'error');
           document.getElementById('btnIn').disabled = false;
