@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>內部 GPS 打卡系統</title>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f4f6f8;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    .card {
+      background: #ffffff;
+      padding: 28px 24px;
+      border-radius: 16px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+    }
+    h2 { margin: 0 0 8px; color: #1f2937; font-size: 22px; }
+    .user-info { color: #4b5563; font-size: 15px; margin-bottom: 16px; }
+    .status-box {
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      margin-bottom: 20px;
+      line-height: 1.5;
+      white-space: pre-line;
+    }
+    .status-error { background: #fef2f2; color: #b91c1c; }
+    .status-success { background: #ecfdf5; color: #047857; }
+    .btn-group { display: flex; gap: 12px; }
+    button {
+      flex: 1;
+      padding: 14px 10px;
+      font-size: 16px;
+      font-weight: bold;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-in { background-color: #06c755; color: white; }
+    .btn-out { background-color: #3b82f6; color: white; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>GPS 打卡系統</h2>
+    <div id="userInfo" class="user-info">正在驗證 LINE 身分...</div>
+    <div id="statusBox" class="status-box">正在準備抓取手機定位...</div>
+
+    <div class="btn-group">
+      <button id="btnIn" class="btn-in" disabled onclick="submitClock('上班')">上班打卡</button>
+      <button id="btnOut" class="btn-out" disabled onclick="submitClock('下班')">下班打卡</button>
+    </div>
+  </div>
+
+  <script>
+    // 【請填入你的真實資訊】
+    const LIFF_ID = '2013260069-HMHZK6cV';
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbx-BG5PhARwhOcsrqbjutvfQTc_uIHlkA4oLW0qfIFAEArN6FH_D-Wzgy8_JK01I6RdxA/exec';
+
+    let userProfile = { userId: '', displayName: '' };
+    let currentCoords = null;
+
+    async function initApp() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        const profile = await liff.getProfile();
+        userProfile.userId = profile.userId;
+        userProfile.displayName = profile.displayName;
+        document.getElementById('userInfo').innerText = `嗨，${profile.displayName}`;
+        getGPSLocation();
+      } catch (err) {
+        showStatus('LIFF 初始化失敗：' + err.message, 'error');
+      }
+    }
+
+    function getGPSLocation() {
+      if (!navigator.geolocation) {
+        showStatus('❌ 您的裝置不支援 GPS 定位功能', 'error');
+        return;
+      }
+      showStatus('📡 正在取得您的真實 GPS 位置...');
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          currentCoords = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy
+          };
+          showStatus(`📍 定位成功！\n誤差範圍：約 ${Math.round(currentCoords.accuracy)} 公尺\n請點選下方按鈕完成打卡`);
+          document.getElementById('btnIn').disabled = false;
+          document.getElementById('btnOut').disabled = false;
+        },
+        (error) => {
+          showStatus('❌ 無法取得定位，請確認手機已開啟定位服務並允許 LINE 存取位置。', 'error');
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    }
+
+    async function submitClock(action) {
+      if (!currentCoords) return;
+      document.getElementById('btnIn').disabled = true;
+      document.getElementById('btnOut').disabled = true;
+      showStatus(`⏳ 正在送出「${action}」打卡紀錄...`);
+
+      const payload = {
+        userId: userProfile.userId,
+        displayName: userProfile.displayName,
+        action: action,
+        latitude: currentCoords.latitude,
+        longitude: currentCoords.longitude,
+        accuracy: currentCoords.accuracy
+      };
+
+      try {
+        // 使用 text/plain 避開瀏覽器 CORS 預檢限制
+        const response = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (res.success) {
+          showStatus(res.message, 'success');
+          setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
+        } else {
+          showStatus(res.message, 'error');
+          document.getElementById('btnIn').disabled = false;
+          document.getElementById('btnOut').disabled = false;
+        }
+      } catch (err) {
+        showStatus('❌ 送出失敗：' + err.message, 'error');
+        document.getElementById('btnIn').disabled = false;
+        document.getElementById('btnOut').disabled = false;
+      }
+    }
+
+    function showStatus(text, type = '') {
+      const box = document.getElementById('statusBox');
+      box.innerText = text;
+      box.className = 'status-box' + (type ? ' status-' + type : '');
+    }
+
+    window.onload = initApp;
+  </script>
+</body>
+</html>
