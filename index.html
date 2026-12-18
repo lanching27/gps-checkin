@@ -141,7 +141,27 @@
         const res = await response.json();
         if (res.success) {
           showStatus(res.message, 'success');
-          setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
+
+          // 由打卡人自己丟出一則訊息到聊天室（不扣官方帳號額度）
+          if (liff.isInClient()) {
+            try {
+              const mapUrl = `https://www.google.com/maps?q=${payload.latitude},${payload.longitude}`;
+              await liff.sendMessages([
+                {
+                  type: 'text',
+                  text:
+                    `✅ ${action}打卡完成\n` +
+                    `時間：${new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}\n` +
+                    `誤差：約 ${Math.round(payload.accuracy)} 公尺\n` +
+                    `地點：${mapUrl}`
+                }
+              ]);
+            } catch (msgErr) {
+              console.log('訊息發送失敗（可能未授權）:', msgErr);
+            }
+          }
+
+          setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 1500);
         } else {
           showStatus(res.message, 'error');
           document.getElementById('btnIn').disabled = false;
